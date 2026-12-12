@@ -1,27 +1,31 @@
 # gigglebitch
 
-the gigglebitch api — the python gigglebitch engine, served over http.
-one engine, many frontends: the discord bot, the web ui, and the cli all
-call this api, and none of them renders anything itself.
+the gigglebitch api — the python gigglebitch engine, served over http,
+wearing a little waiter uniform. one engine, many frontends: the discord
+bot, the web ui, and the cli all call this api, and none of them renders
+anything itself. they order; it cooks; the pixels come back ruined in
+exactly the requested way.
 
 fastapi, python 3.12, version 0.4.0. live at
 `https://api.casuconsulto.click` (and directly at
 `http://54.204.96.124:8000` on the box). the engine is the installed
 `gigglebitch` package from the
 [gigglebitch-core](https://github.com/ozmos343/gigglebitch-core)
-repo — this repo holds no engine code, it wraps the engine and adds
-the http layer, the storage, the preset builder, and the cli.
+repo — this repo holds no engine code. it wraps the engine and adds
+the http layer, the storage, the preset builder, and the cli. the
+engine does the violence; this repo holds the clipboard.
 
 ## why this exists
 
 gigglebitch is a glitch layer composer: stack up to 20 layers of
 effects (scanlines, ascii art, channel shifts, jpeg corruption,
 pixel sorting, blur, edge detection, and the rest), each with its
-own blend, and render an image through the stack. the discord bot,
-the web ui, and the cli all needed the same renders, the same
-presets, the same library, and the same dsl. so the engine moved
-behind an api, and the frontends became thin clients over it. the
-api is the product surface; the engine is a library it wraps.
+own blend, and render an image through the stack until it confesses.
+the discord bot, the web ui, and the cli all needed the same renders,
+the same presets, the same library, and the same dsl — three copies
+of the truth is just three chances to lie. so the engine moved behind
+an api, and the frontends became thin clients over it. the api is the
+product surface; the engine is a library it wraps.
 
 ## what is here
 
@@ -59,9 +63,11 @@ api is the product surface; the engine is a library it wraps.
   `test_api_blocks.py`, `test_api_sidecar.py`,
   `test_frontend_api.py` — verification scripts, see "tests" below
 
-what is not here: the engine (`gigglebitch-core`), the discord bot
-(`gigglebitch-bot`), the web frontend (`gigglebitch-web`). all
-three are separate repos — see "who calls this api" below.
+what is not here, and will not be smuggled in: the engine
+(`gigglebitch-core`), the discord bot (`gigglebitch-bot`), the web
+frontend (`gigglebitch-web`). all three are separate repos — see
+"who calls this api" below. this repo is the kitchen, not the
+restaurant, the menu, or the guy yelling orders from discord.
 
 ## run locally
 
@@ -97,7 +103,8 @@ file /tmp/glitched.png   # PNG image data, 1920 x 1280
 
 a fresh instance seeds its own 16 system palettes, 77 shipped
 presets, and the global `tower` library entry into its own sqlite
-on first start, so it works standalone with no setup — point the
+on first start — it arrives with furniture — so it works standalone
+with no setup — point the
 cli at it with `GIGGLE_API_URL=http://127.0.0.1:8000` or
 `--api-url`. the data dir is `$GIGGLE_DATA_DIR` if set, else
 `data-local/` under the project for `./run_api.sh`, or
@@ -106,7 +113,8 @@ touch the data dir (see the deploy rule under "storage" below).
 
 ## configuration
 
-copy `.env.example` to `.env`. never commit a real `.env`.
+copy `.env.example` to `.env`. never commit a real `.env`. the
+example is a mannequin; the real one has a pulse and secrets.
 
 | variable | what it does |
 |---|---|
@@ -124,7 +132,9 @@ copy `.env.example` to `.env`. never commit a real `.env`.
 ## api
 
 base url default `http://127.0.0.1:8000`. cors is open (`*`) —
-the web frontend calls this from the browser.
+the web frontend calls this from the browser, so the door is
+deliberately off its hinges for reads and renders (writes still
+check id; see "auth").
 
 | route | what it does |
 |---|---|
@@ -190,16 +200,18 @@ whether a token is set, and `public_posts` lists the posts that
 stay public. (an older `auth_required_for_posts` field claimed
 all posts needed a token — that was a lie, fixed dec 5, 2026.)
 
-tradeoff, stated plainly: a token in a query string can land in
-access logs, so the header stays the preferred way for anything
-authenticated. and unauthenticated renders are public by design
-on this box — anyone can burn render time. no rate limiting is
-built in.
+tradeoff, stated plainly, no tiny violin: a token in a query string
+can land in access logs, so the header stays the preferred way for
+anything authenticated. and unauthenticated renders are public by
+design on this box — anyone can burn render time. no rate limiting
+is built in. the render queue is a public park bench; sit responsibly
+or don't, the bench cannot stop you.
 
 ## render
 
-`POST /render` is the core of the api. it takes a base image and a
-dsl preset, renders, and returns a png.
+`POST /render` is the core of the api, the whole reason the building
+has electricity. it takes a base image and a dsl preset, renders, and
+returns a png.
 
 required: exactly one of `image` (file) / `image_id` (a library
 entry id), and exactly one of `preset` (a preset name) / `dsl`
@@ -218,7 +230,8 @@ the body. the response headers tell you what happened:
 
 ### ephemeral by default
 
-a render stores nothing unless you ask. it saves only when
+a render stores nothing unless you ask — amnesia as a feature. it
+saves only when
 `id` / `slug` / `save=true` is given **and** a `user_id` is
 present — a render with no `user_id` is always ephemeral, and
 `GET /library` never shows anything a render didn't ask to save.
@@ -235,7 +248,8 @@ slug. the chain is:
   on the `id` from the source — or the base id from the
   `image_id` if none is given
 - the iteration is a **new entry**, not an overwrite: an image
-  you rendered never changes under you
+  you rendered never changes under you. history here is append-only,
+  like a family tree of increasingly haunted towers
 - `X-Giggle-Source-Id` says where the base came from; if the
   `image_id` was a library id, that entry's `dsl` + `preset` +
   `seed` are inherited when you don't specify them, so
@@ -252,7 +266,8 @@ entry is never modified.
 
 ## presets
 
-a preset is a name for a dsl stack. presets are resolved user >
+a preset is a name for a dsl stack — a nickname for a recipe for
+ruining a picture in a repeatable way. presets are resolved user >
 server > global: a personal preset of the same name shadows the
 server's, which shadows the shipped one. the shipped set is 77
 presets — 69 `.glitch` files from the engine package plus 8
@@ -279,7 +294,8 @@ someone else, it is a 409; the same contributor may overwrite.
 ## palettes
 
 a palette is a string of characters, used by the `ascii` and
-`ghost_ascii` effects. 16 are shipped: `dense`, `sparse`,
+`ghost_ascii` effects: the alphabet, sorted by how much ink it
+drags behind it, conscripted into drawing pictures. 16 are shipped: `dense`, `sparse`,
 `brutal`, `matrix`, `baroque`, `wet_socks`, `wet_socks_2`,
 `liturgical`, `meat_printer`, `aphasia`, `low_tide`,
 `braille_fog`, `debt`, `static_litany`, `moth_ball`,
@@ -313,7 +329,9 @@ keeps the saved one.
 
 ## library
 
-the library is where rendered images live. three scopes:
+the library is where rendered images live, in three scopes — yours,
+your server's, and everyone's, in ascending order of how much trouble
+deleting the wrong thing causes:
 
 - **user** — your library, `owner_id` = your discord user id.
   cap 100 entries
@@ -357,13 +375,16 @@ seed is idempotent, it never inserts twice.
 
 ## the dsl
 
-the dsl is the language the api renders. the full reference is
-`DSL-CHEAT-SHEET.md`, served live at `GET /dsl/cheat-sheet` —
-what follows is the shape of it, not a replacement.
+the dsl is the language the api renders: small, declarative, and
+entirely devoted to describing how a picture should be mistreated.
+the full reference is `DSL-CHEAT-SHEET.md`, served live at
+`GET /dsl/cheat-sheet` — what follows is the shape of it, not a
+replacement. the cheat sheet is the law; this section is the tour.
 
 ### layers
 
-one line is one layer. max 20 layers (the cap is enforced after
+one line is one layer, like a lasagna where every sheet is a
+different crime. max 20 layers (the cap is enforced after
 block/alias expansion — a block reference counts its expanded
 layers toward the cap, but the `layers` count in responses
 counts definitions as 0 and each reference line as 1).
@@ -393,7 +414,8 @@ use wide_gap
 ### blocks and aliases
 
 blocks are named layer groups, defined once at the top of the
-file, referenced by bare name. a block is sealed — inner layers
+file, referenced by bare name — a subroutine wearing a trench coat.
+a block is sealed — inner layers
 see only the previous layer's output, never the block's base —
 and renders against a snapshot of the canvas as it was before
 the block. the reference line's blend is the block's exit blend.
@@ -442,7 +464,8 @@ against the same table — the dec 5 range audit). `%` is rejected
 on int, enum, bool, pixel, frequency, and angle params, and
 `50 %` with a space is a 400.
 
-errors are `dsl:line:col` with a "did you mean" suggestion.
+errors are `dsl:line:col` with a "did you mean" suggestion, because
+"invalid" alone is a shrug, not an error message.
 `POST /dsl/validate` always returns 200 with `valid`, `layers`,
 `errors`, `warnings`, and `normalized` (the model written back
 as dsl text, values exactly as written).
@@ -457,9 +480,11 @@ look.
 
 ## effects, blends, detectors
 
-29 effects, 20 blends, 4 detectors. `GET /effects` is the
-source of truth — it returns the list with param names and
-defaults.
+29 effects, 20 blends, 4 detectors: a full spice rack, several of
+the spices illegal in most kitchens. `GET /effects` is the source
+of truth — it returns the list with param names and defaults.
+believe the endpoint over this paragraph; endpoints don't get
+nostalgic.
 
 the 21 python effects: `channel_shift`, `scanline`,
 `jpeg_corrupt`, `ascii`, `ghost_ascii`, `pixel_sort`,
@@ -505,8 +530,8 @@ exactly one of `--preset <name>` / `--dsl <file>` /
 `--text <dsl>`. options: `-s/--seed`, `--api-url`, `--user-id`,
 `--no-local-api`.
 
-the cli is a thin client over the api — it never renders
-locally. it picks the api in this order: `--api-url`, then
+the cli is a thin client over the api — it never renders locally.
+it is a telephone, not a kitchen. it picks the api in this order: `--api-url`, then
 `GIGGLE_API_URL`, then the main instance
 `http://54.204.96.124:8000`. `GIGGLE_API_TOKEN` from the
 environment is sent as a bearer token when set. it
@@ -527,7 +552,8 @@ localhost calls never go through a proxy
 
 one backend, two frontends. the discord bot runs the builder in
 private threads now; the web chat panel is the same session api
-later. a session is `bld-<8 hex>`, stored in
+later. you describe a vibe, a model drafts the dsl, the validator
+decides whether the vibe is load-bearing. a session is `bld-<8 hex>`, stored in
 `$GIGGLE_DATA_DIR/builder/sessions.json`; images in
 `builder/images/`, previews in `builder/previews/`.
 
@@ -560,9 +586,9 @@ most 5 models per turn, one repair attempt per model on
 invalid dsl. leading `~` on harness model ids is stripped.
 `harness_chat` runs at temperature 0.3, max_tokens 600.
 
-no model names are hardcoded anywhere in selection: cost
-orders the candidates from the negotiated list, and capability
-is the floor, enforced empirically — a candidate only wins by
+no model names are hardcoded anywhere in selection — no favourites,
+no shrine. cost orders the candidates from the negotiated list, and
+capability is the floor, enforced empirically — a candidate only wins by
 returning dsl the real validator accepts (one repair attempt
 allowed), otherwise the turn falls through to the next
 cheapest. observed dec 5, 2026: some `$0` models return valid
@@ -578,8 +604,9 @@ ownership: turn/save/reset/close enforce the session owner
 ## the engine underneath
 
 the engine is the installed `gigglebitch` package from
-gigglebitch-core — no vendored engine tree in this repo. two
-rust paths exist on top of the python engine:
+gigglebitch-core — no vendored engine tree in this repo, no copy
+slowly rotting in a corner. two rust paths exist on top of the
+python engine:
 
 - **in-process rust core** — `GIGGLE_RUST_CORE=1` loads the
   compiled extension into the api process
@@ -601,7 +628,8 @@ actually answering without guessing.
 everything live lives under `$GIGGLE_DATA_DIR` — on the box,
 `/home/ubuntu/gigglebitch-data`. never point it at the code
 tree's `data/` — that is the deploy tree, and live data there
-would be wiped by a deploy.
+would be wiped by a deploy. code is replaceable, data is not;
+they live in different houses for exactly this reason.
 
 - `$GIGGLE_DATA_DIR/giggle.db` — one sqlite file (wal mode,
   foreign keys on). tables: `library` (scope, owner_id, id,
@@ -629,11 +657,12 @@ user/server presets get a one-shot dsl migration through the
 engine's `convert_v1` (engine package). `GET /health` reports
 the last migration.
 
-the deploy rule, learned the hard way: deploys must exclude the
-data dir entirely and never `--delete` on it. a dec 4, 2026
-deploy mirrored an empty library onto the box and deleted a
-live entry — that is why storage moved to sqlite + blobs
-outside the tree.
+the deploy rule, learned the hard way, tuition paid in full:
+deploys must exclude the data dir entirely and never `--delete`
+on it. a dec 4, 2026 deploy mirrored an empty library onto the
+box and deleted a live entry — that is why storage moved to
+sqlite + blobs outside the tree. the scar tissue is load-bearing;
+do not tidy it away.
 
 ## deploy
 
@@ -656,8 +685,25 @@ the api binds `127.0.0.1:8000` only — it is not
 public; caddy terminates tls at `https://api.casuconsulto.click`
 and proxies to it.
 
-deploy is: pull the repo on the box, install the requirements,
-copy the unit to `/etc/systemd/system/`, `systemctl daemon-reload`,
+deploys go through the deployment driver, not by hand:
+`~/workspace/deploy-budget/driver/deploy.py <slug> [--channel preview]`
+with the `--what` / `--why-prod` / `--verified` reason fields, and a
+deploy only counts as successful when the driver's per-deploy token
+is observed live at `/.deploy-token` on the deployed surface.
+preview-first where a preview surface exists
+(`<label>.preview.casuconsulto.click`).
+
+honest gap, stated rather than papered over: this api has no entry
+in `~/workspace/deploy-budget/registry.json` yet — the registry's
+`gigglebitch` slug is the web frontend (`glitch.casuconsulto.click`,
+source `~/workspace/vercel-apps/gigglebitch`), not this service, so
+there is no slug to hand the driver for the api today. the bootstrap
+is a registry entry for the api as a service-channel project
+(systemd unit + caddy handling + env-file assembly in its manifest);
+until that lands, the driver cannot ship this repo and nobody should
+improvise a slug. what that manifest has to encode is the old manual
+shape: pull the repo on the box, install the requirements, copy the
+unit to `/etc/systemd/system/`, `systemctl daemon-reload`,
 `systemctl restart gigglebitch-api`. **the data dir
 (`/home/ubuntu/gigglebitch-data`) is never touched by a deploy
 — no `--delete`, no copy, no migration by hand.** the discord
@@ -709,6 +755,8 @@ repo's cheat sheet is generated from its registry.
 
 the web ui has a feedback button: a small panel with a message
 box plus optional name + contact, posting to `POST /feedback`.
+a suggestion box with a rate limit, which is the correct amount
+of trust to place in the internet.
 it is public by design (no token — the browser holds no secret,
 like an ephemeral render), capped at 5 sends per ip per 10
 minutes, and stored in sqlite (`feedback` table in
@@ -745,7 +793,8 @@ never a dead button.
 ## tests
 
 all tests run against a running server (or an isolated data
-dir) — none of them run the api in-process. start the server
+dir) — none of them run the api in-process. they knock on the
+real door instead of describing the door to each other. start the server
 first (`./run_api.sh`), then run the test you want. they were
 not run as part of writing this readme; the commands below are
 the ones the test files themselves document.
@@ -781,12 +830,16 @@ also present: `test_library.py`, `test_builder.py`,
 
 the engine derives each step's rng from
 `hash((seed, step, effect_name))` — python randomises string
-hashing per process unless `PYTHONHASHSEED=0` is set. `run_api.sh`
+hashing per process unless `PYTHONHASHSEED=0` is set, which would
+make "same seed, same picture" a polite fiction across restarts. `run_api.sh`
 and the systemd unit both set it. repeats inside one running
 server are always byte-identical for the same preset + seed;
 without the var, restarts can differ. do not drop that env var.
 
 ## sharp edges
+
+the corners of the furniture, mapped so you only walk into each
+one once:
 
 - **the cli's default seed is 0, the api's is 343.** pass `-s`
   explicitly when you mean 343
@@ -830,6 +883,9 @@ without the var, restarts can differ. do not drop that env var.
 
 ## still missing
 
+the honest list, kept in the readme where it can embarrass the
+right people:
+
 - a live in-discord `/preset build` thread test by oz (needs
   the harness up + up to ~1h slash sync)
 - the embed page at `daily.casuconsulto.click/toys/gigglebitch-embed/`
@@ -844,4 +900,5 @@ without the var, restarts can differ. do not drop that env var.
 
 ## license
 
-WTFPL v2. see `LICENSE`.
+WTFPL v2. see `LICENSE`. do what the fuck you want; the glitch
+is yours now.
