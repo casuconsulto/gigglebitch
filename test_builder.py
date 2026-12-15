@@ -171,40 +171,16 @@ def main():
             if p["name"] not in real:
                 bad_params.append(f"{e['name']}.{p['name']}")
     check("registry: params match engine signatures", not bad_params, str(bad_params))
-    from gigglebitch.dsl import PERCENT_PARAMS
-    reg_percent = {(e["name"], p["name"]) for e in reg["effects"]
-                   for p in e["params"] if p.get("percent")}
-    dsl_percent = {(fx, p) for fx, ps in PERCENT_PARAMS.items() for p in ps}
-    check("registry: % markers match the generated percent table",
-          reg_percent == dsl_percent,
-          f"registry-only {reg_percent - dsl_percent} parser-only {dsl_percent - reg_percent}")
-    from gigglebitch.dsl import PARAM_RANGES
-    import re as _re
-
-    def _reg_range(s):
-        m = _re.match(r"^(-?[\d.]+) to (-?[\d.]+)$", s)
-        if m:
-            return (float(m.group(1)), float(m.group(2)))
-        m = _re.match(r"^(-?[\d.]+) and up", s)
-        if m:
-            return (float(m.group(1)), None)
-        return None
-
-    reg_ranges = {(e["name"], p["name"]): _reg_range(p["range"])
-                  for e in reg["effects"] for p in e["params"] if p.get("range")}
-    dsl_ranges = {(fx, pn): (float(lo), float(hi) if hi is not None else None)
-                  for fx, ps in PARAM_RANGES.items()
-                  for pn, (lo, hi) in ps.items()}
-    check("registry: ranges match the generated range table",
-          reg_ranges == dsl_ranges,
-          f"mismatch {[k for k in set(reg_ranges) | set(dsl_ranges) if reg_ranges.get(k) != dsl_ranges.get(k)]}")
-    check("registry: % ranges match the parser's percent table",
-          all(PERCENT_PARAMS[fx][pn] == PARAM_RANGES[fx][pn]
-              for fx, pn in reg_percent),
-          "a % param's range differs between the two generated tables")
-    by_effect = {e["name"]: {p["name"]: p for p in e["params"]} for e in reg["effects"]}
-    check("registry: % markers only on float params",
-          all(by_effect[fx][pn]["type"] == "float" for fx, pn in reg_percent), "")
+    # the %/range cross-checks that used to live here policed the
+    # hand-maintained primitives.json against the generated parser
+    # tables. primitives.json is generated from the same declaration
+    # now (bacchus-nauer spec §4.12), so those checks were a
+    # tautology — deleted, not retargeted. the engine-signature and
+    # blends/detectors/palettes checks above stay: the engine is an
+    # independent source the declaration can still drift from. the
+    # regenerate-and-diff guard is gigglebitch-core's
+    # test_bacchus_drift.py; the stamp checks below pin the landed
+    # artifacts in this repo to the installed declaration.
     check("registry: dsl_syntax mentions %",
           "60% is 0.6" in reg["dsl_syntax"] and "one line = one layer" in reg["dsl_syntax"], "")
     check("registry: 20 blends match engine",
@@ -218,7 +194,7 @@ def main():
     # effect/blend/palette/detector/keyword name must be mentioned
     # in the sheet (word-boundary match so e.g. `scan` cannot pass
     # on `scanline` alone) — and the stamp checks below pin the
-    # sheet and llm-prompt.txt to the declaration the installed
+    # sheet, llm-prompt.txt and llm-help.json to the declaration the installed
     # engine package carries.
     sheet = (HERE / "DSL-CHEAT-SHEET.md").read_text(encoding="utf-8")
     sheet_names = ([e["name"] for e in reg["effects"]]
@@ -227,7 +203,7 @@ def main():
                    + [k["name"] for k in reg.get("keywords", [])
                       if k["name"].isalpha()])
     sheet_missing = [n for n in sheet_names
-                     if not _re.search(rf"\b{_re.escape(n)}\b", sheet)]
+                     if not re.search(rf"\b{re.escape(n)}\b", sheet)]
     check("cheat sheet: mentions every registry effect/blend/palette/detector/keyword",
           not sheet_missing, f"missing {sheet_missing}")
     # generated-artifact stamps: sheet + llm prompt carry the
@@ -236,23 +212,30 @@ def main():
     # means regenerate from the declaration (see server.py
     # dsl_cheat_sheet) or reinstall the engine.
     import hashlib as _hashlib
+    import re as _re
     _stamp_re = _re.compile(r"hash ([0-9a-f]{16})")
     _sheet_stamp = _stamp_re.search(sheet)
     _prompt_text = (HERE / "llm-prompt.txt").read_text(encoding="utf-8")
     _prompt_stamp = _stamp_re.search(_prompt_text)
+    _help = json.loads((HERE / "llm-help.json").read_text(encoding="utf-8"))
+    _help_stamp = _help.get("declaration_hash")
+    _prim_stamp = reg.get("declaration_hash")
     try:
         import importlib.resources as _res
         _decl = (_res.files("gigglebitch") / "declaration.json").read_bytes()
         _decl_hash = _hashlib.sha256(_decl).hexdigest()[:16]
     except Exception:
         _decl_hash = None
-    check("generated artifacts: cheat sheet + llm prompt stamps match declaration",
+    check("generated artifacts: cheat sheet + llm prompt + llm help + primitives stamps match declaration",
           _decl_hash is not None
           and _sheet_stamp is not None and _sheet_stamp.group(1) == _decl_hash
-          and _prompt_stamp is not None and _prompt_stamp.group(1) == _decl_hash,
+          and _prompt_stamp is not None and _prompt_stamp.group(1) == _decl_hash
+          and _help_stamp == _decl_hash
+          and _prim_stamp == _decl_hash,
           f"declaration {_decl_hash} sheet "
           f"{_sheet_stamp.group(1) if _sheet_stamp else None} prompt "
-          f"{_prompt_stamp.group(1) if _prompt_stamp else None}"
+          f"{_prompt_stamp.group(1) if _prompt_stamp else None} help "
+          f"{_help_stamp} primitives {_prim_stamp}"
           + ("" if _decl_hash else
              " (installed gigglebitch has no declaration.json — "
              "reinstall from gigglebitch-core main)"))
@@ -276,6 +259,11 @@ def main():
           "sub <name>" in prompt and "`block <name>" not in prompt
           and "a block is" not in prompt and "never leave one unfilled" not in prompt,
           "")
+    check("prompt: generated text wired (full descriptions + rules + host policy)",
+          "how far the channels shift" in prompt
+          and "RULES: use only effect names" in prompt
+          and "keep it to at most 4 layers" in prompt
+          and "generated by bacchus-nauer" not in prompt, "")
     check("prompt: paren form + layer-optional + $ args",
           "blur(mode: gaussian, radius: 8)" in prompt
           and "keyword is optional" in prompt and "threshold $edge" in prompt, "")
@@ -290,6 +278,8 @@ def main():
 
     check("tools: dsl_help finds an effect",
           "scanline" in _b.tool_dsl_help("scanline"), "")
+    check("tools: dsl_help finds a blend from generated topics",
+          "blends screen:" in _b.tool_dsl_help("screen"), "")
     check("tools: dsl_help finds a keyword",
           "sub" in _b.tool_dsl_help("sub"), "")
     check("tools: dsl_help misses cleanly",

@@ -29,9 +29,15 @@ and the validator gate matter and are not cosmetic. which
 models clear the floor is whatever negotiation + validation
 finds on the day, never a list written down here.
 
-the model's knowledge is primitives.json — what each primitive
-is, what it does, and the options you can pass it. no training,
-no fine-tuning: the registry is the system prompt.
+the model's knowledge is the generated llm prompt
+(llm-prompt.txt, bacchus-nauer spec §4.11 — full prim/parameter/
+blend/keyword descriptions plus the declared rules block, derived
+from the declaration in gigglebitch-core) and the generated help
+topics (llm-help.json) behind dsl_help. no training, no
+fine-tuning: the declaration is the system prompt. what stays
+hand-written here is product policy only — the layer budget and
+reply shape appended after the generated text, and the caller's
+custom palettes, which the declaration cannot know.
 
 the model also gets tools (BUILDER_TOOLS, run inside run_turn):
 dsl_help looks up one effect or syntax topic, validate_dsl checks
@@ -62,16 +68,17 @@ BASE_DIR = Path(__file__).resolve().parent
 
 def _registry_path() -> Path:
     """primitives.json lives in the installed gigglebitch package
-    (package data); a repo-root primitives.json next to this file is
-    the legacy fallback for a pre-split checkout."""
-    try:
-        import importlib.resources as _res
-        path = _res.files("gigglebitch") / "primitives.json"
-        if path.is_file():
-            return Path(str(path))
-    except Exception:
-        pass
-    return BASE_DIR / "primitives.json"
+    (package data, generated from the declaration — bacchus-nauer
+    spec §4.12). there is no repo-root copy: a second file here
+    would be a hand copy waiting to drift, which is how the
+    frontend test once broke on a clean checkout."""
+    import importlib.resources as _res
+    path = _res.files("gigglebitch") / "primitives.json"
+    if not path.is_file():
+        raise FileNotFoundError(
+            "installed gigglebitch package has no primitives.json — "
+            "reinstall from gigglebitch-core main")
+    return Path(str(path))
 
 
 REGISTRY_PATH = _registry_path()
@@ -98,77 +105,47 @@ def load_registry() -> dict:
     return json.loads(REGISTRY_PATH.read_text(encoding="utf-8"))
 
 
-def _effect_params_text(fx: dict) -> str:
-    """one effect's parameters, compact: name (default, range,
-    values, % note) — description. shared by the system prompt and
-    the dsl_help tool, so the two cannot drift."""
-    params = []
-    for p in fx["params"]:
-        desc = f"{p['name']} (default {p.get('default')}"
-        if p.get("range"):
-            desc += f", {p['range']}"
-        if p.get("values"):
-            desc += f", one of {', '.join(p['values'])}"
-        if p.get("percent"):
-            desc += ", accepts % (60% = 0.6, checked against the range)"
-        desc += f") — {p['description']}"
-        params.append(desc)
-    return "; ".join(params)
+PROMPT_PATH = BASE_DIR / "llm-prompt.txt"
+HELP_PATH = BASE_DIR / "llm-help.json"
+
+# product policy, not language: the generated prompt carries the
+# grammar and the language rules (declared in gigglebitch-core's
+# declaration.json, prompt section); the layer budget and reply
+# shape are this builder's, so they are appended here and would be
+# wrong in the declaration (bacchus-nauer spec §4.11).
+HOST_POLICY = (
+    "keep it to at most 4 layers unless the user asks for more; "
+    "fewer, stronger layers beat a long pile of them. reply with "
+    "ONLY the full updated DSL in one code block, no other text, "
+    "no explanation."
+)
 
 
-def registry_prompt_text(registry: dict | None = None) -> str:
-    """compact registry text for the model system prompt."""
-    reg = registry or load_registry()
-    lines = [
-        "You build gigglebitch DSL presets. DSL syntax: " + reg["dsl_syntax"],
-        "",
-        "BLENDS (name: what it does):",
-    ]
-    for b in reg["blends"]:
-        lines.append(f"- {b['name']}: {b['description']}")
-    lines.append("")
-    lines.append("EFFECTS (name: what it does; parameters with defaults and ranges):")
-    for fx in reg["effects"]:
-        lines.append(f"- {fx['name']}: {fx['description']} Params: " + _effect_params_text(fx))
-    lines.append("")
-    lines.append("KEYWORDS (syntax words, with their meaning):")
-    for kw in reg.get("keywords", []):
-        lines.append(f"- {kw['name']}: {kw['description']} e.g. {kw['usage']}")
-    lines.append("")
-    lines.append(
-        "RULES: use only effect names, parameter names and blend names from this registry. "
-        "never invent an effect, a parameter, or a blend. a line starts with `layer` (a layer "
-        "line), `sub` (a sub definition), `alias` (an alias definition), `use` (a re-use), "
-        "or a bare sub/alias/layer name (a reference) — or with an effect name directly, "
-        "since the `layer` keyword is optional (`blur radius 8` is a layer). a layer line reads "
-        "`layer <effect> <param> <value> ...` — no `=` anywhere, values follow "
-        "their parameter as a bare word. prefer the flat form for short layers and the "
-        "parenthesised form for layers with three or more parameters: "
-        "`blur(mode: gaussian, radius: 8)` — pairs inside the parens are `name: value`, "
-        "separated by a comma, a newline, or both, never neither; the blend goes after the "
-        "closing paren with the keyword optional (`blur(radius: 8) normal 50%`). a bare value "
-        "is allowed only on a flat line when the effect has exactly one parameter "
-        "(`mirror vertical`, `pixelate 12`) — never inside parens. a sub is defined once at the top of the file "
-        "(`sub <name>(<arg>, ...) {` ... `}`) and referenced by its bare name, with its arguments positionally "
-        "(`celshade 30%`, `celshade edge 30%`); its blend on the "
-        "reference line is the sub's exit blend. declare arguments in the signature: `name` is optional, "
-        "`name: <default>` is optional with a default, `name!` is required; inside the body an argument "
-        "goes where a value goes with a `$` in front (`threshold $edge`). an unfilled optional argument "
-        "omits the parameter — never invent a value for it. an alias is one parametrized effect "
-        "(`alias <name> <effect> <param> <value-or-?> ...`) and is used as a layer "
-        "(`layer softblur radius 8`) or by its bare name (`softblur 8`). a `?` hole in an alias is "
-        "optional — leave it out and the parameter is omitted; `?` is for aliases only, never in a sub. a blend goes at the end of the line as "
-        "`blend <blend> <opacity>`, e.g. blend screen 80% (`fade` means the same thing). a parameter value must be a plain "
-        "number, a string from the listed values, true/false, or a range a..b within the stated "
-        "range. a percentage like 60% is allowed only on a parameter marked as accepting % "
-        "(and on blend opacity, e.g. blend screen 80%); it means /100 and is checked against the "
-        "stated range, so never write a % on an int, enum, bool, pixel, frequency or angle "
-        "parameter. write every number cleanly, e.g. dim 0.4 — never a trailing dot or comma. "
-        "keep it to at most 4 layers unless the user asks for more; fewer, stronger layers "
-        "beat a long pile of them. reply with ONLY the "
-        "full updated DSL in one code block, no other text, no explanation."
-    )
-    return "\n".join(lines)
+def _generated_prompt_text() -> str:
+    """llm-prompt.txt without its generated-by stamp line — the
+    stamp is for drift checks, not for the model."""
+    text = PROMPT_PATH.read_text(encoding="utf-8")
+    first, _, rest = text.partition("\n")
+    if first.startswith("# generated by bacchus-nauer"):
+        text = rest
+    return text.strip()
+
+
+def registry_prompt_text() -> str:
+    """the model system prompt: generated prompt + host policy."""
+    return _generated_prompt_text() + "\n\n" + HOST_POLICY
+
+
+_help_topics_cache: dict | None = None
+
+
+def load_help_topics() -> dict:
+    """generated dsl_help lookup (llm-help.json topics), cached."""
+    global _help_topics_cache
+    if _help_topics_cache is None:
+        data = json.loads(HELP_PATH.read_text(encoding="utf-8"))
+        _help_topics_cache = data.get("topics", {})
+    return _help_topics_cache
 
 
 # ---------- builder tools ----------
@@ -277,24 +254,18 @@ def shipped_preset_dsl(name: str) -> str | None:
     return None
 
 
-def tool_dsl_help(topic: str, registry: dict | None = None) -> str:
-    """one help lookup: an effect's registry entry, a blend/keyword
-    meaning, or the cheat-sheet section for a topic. small by design:
+def tool_dsl_help(topic: str) -> str:
+    """one help lookup: a generated help topic (effect, blend,
+    keyword, statement shape, catalog — llm-help.json), or the
+    cheat-sheet section for a multi-word topic. small by design:
     one entry, never the whole registry."""
-    reg = registry or load_registry()
     t = (topic or "").strip().lower()
     if not t:
         return ("no topic given — give an effect name (e.g. scanline), a keyword "
                 "(e.g. sub, parens, blend), or a topic (e.g. alias, use preset).")
-    for fx in reg["effects"]:
-        if fx["name"] == t:
-            return f"{fx['name']}: {fx['description']} Params: " + _effect_params_text(fx)
-    for b in reg["blends"]:
-        if b["name"] == t:
-            return f"blend {b['name']}: {b['description']}"
-    for kw in reg.get("keywords", []):
-        if kw["name"] == t:
-            return f"{kw['name']}: {kw['description']} e.g. {kw['usage']}"
+    topics = load_help_topics()
+    if t in topics:
+        return topics[t]
     text = _cheat_sheet_text()
     if text:
         sections = text.split("\n## ")
@@ -335,7 +306,7 @@ def tool_get_preset(name: str) -> str:
     return f"preset {(name or '').strip().lower()}:\n{dsl}"
 
 
-def execute_tool(name: str, args: dict | None, validate, registry: dict | None = None) -> str:
+def execute_tool(name: str, args: dict | None, validate) -> str:
     """run one model tool call locally. never raises: a bad call or a
     failing lookup comes back as an error result the model can read,
     and the turn carries on."""
@@ -344,7 +315,7 @@ def execute_tool(name: str, args: dict | None, validate, registry: dict | None =
         if not isinstance(args, dict):
             return f"tool {name}: arguments must be an object, got {type(args).__name__}."
         if name == "dsl_help":
-            return tool_dsl_help(str(args.get("topic", "")), registry=registry)
+            return tool_dsl_help(str(args.get("topic", "")))
         if name == "validate_dsl":
             return tool_validate_dsl(str(args.get("dsl", "")), validate)
         if name == "get_preset":

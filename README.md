@@ -43,11 +43,15 @@ product surface; the engine is a library it wraps.
   (`gigglebitch/declaration.json`, hash-stamped in the header;
   coverage- and stamp-guarded by `test_builder.py`, never
   hand-edited); served live at `GET /dsl/cheat-sheet`
-- `llm-prompt.txt` — the generated llm prompt artifact, same
-  declaration and stamp. landed checked-in but not yet wired:
-  `builder.registry_prompt_text()` still builds the richer
-  registry prompt (per-parameter descriptions, rules block) the
-  generated text does not carry yet
+- `llm-prompt.txt` + `llm-help.json` — the generated llm prompt
+  and dsl_help topic lookup, same declaration and stamp
+  (bacchus-nauer spec §4.11). wired: `builder.registry_prompt_text()`
+  serves the generated prompt (full per-parameter descriptions,
+  declared rules block) plus the builder's own layer-budget/reply
+  policy, and `tool_dsl_help` answers from the generated topics.
+  the registry itself (`primitives.json`) is generated too and
+  lives in the installed engine package — there is no copy in
+  this repo
 - `specs/harness-accounting-design.md` — a design doc for the
   343-harness ledger (per-model + per-caller accounting), written
   dec 5, 2026. design only — no code in this repo implements it,

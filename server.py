@@ -1787,17 +1787,17 @@ async def builder_turn(session_id: str, body: BuilderTurnRequest, request: Reque
     customs = _store.palettes_resolved(session["owner_id"], session.get("guild_id"))
     customs = {n: v for n, v in customs.items() if v["source"] in ("user", "server")}
     if customs:
-        reg = copy.deepcopy(_load_registry())
-        for fx in reg["effects"]:
-            if fx["name"] in ("ascii", "ghost_ascii"):
-                for p in fx["params"]:
-                    if p["name"] == "palette":
-                        p["values"] = list(dict.fromkeys(
-                            list(p.get("values", [])) + sorted(customs)))
-        registry_text = _registry_prompt_text(reg)
+        # the generated prompt lists the shipped palettes; the
+        # caller's customs are live data the declaration cannot
+        # know, appended here as additional valid palette values
+        # (bacchus-nauer spec §4.11 — appended, never spliced into
+        # the generated text).
+        registry_text = _registry_prompt_text()
         registry_text += (
-            "\n\nCUSTOM PALETTES saved by this user / server — use "
-            "palette=<name> exactly as listed; characters darkest to brightest:\n"
+            "\n\nCUSTOM PALETTES saved by this user / server — these "
+            "are additional valid values for the palette parameter on "
+            "ascii and ghost_ascii, beyond the shipped list above. use "
+            "palette <name> exactly as listed; characters darkest to brightest:\n"
             + "\n".join(
                 f"- {n}: `{v['chars']}` ({v['source']})"
                 for n, v in sorted(customs.items()))
