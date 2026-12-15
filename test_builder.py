@@ -12,7 +12,7 @@ checks (test user 111111, guild 333333 — presets cleaned up):
     layer-optional, ? optional) and never the removed `block`
   - the model tools work in-process (dsl_help, validate_dsl,
     get_preset, list_presets) and a bad call is a result, not a raise
-  - GET /builder/primitives covers all 21 engine effects + 20 blends,
+  - GET /builder/primitives covers all 29 engine effects + 20 blends,
     every parameter name matches the engine signature
   - GET /builder/models returns the $0 models in harness order, no paid ones
   - create session (demo preview), turn 1 -> valid 2-layer dsl + 1200px preview png
