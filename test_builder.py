@@ -211,6 +211,23 @@ def main():
           {b["name"] for b in reg["blends"]} == set(BLENDS))
     check("registry: detectors + palettes match engine",
           set(reg["detectors"]) == set(DETECTORS) and set(reg["palettes"]) == set(PALETTES))
+    # cheat-sheet drift guard: DSL-CHEAT-SHEET.md is a static,
+    # hand-maintained file (not generated from the registry — that
+    # arrives with bacchus-nauer, spec §5/§9 step 3). until then this
+    # is the guard the old docstring claimed existed: every registry
+    # effect/blend/palette/detector/keyword name must be mentioned
+    # in the sheet. word-boundary match so e.g. `scan` cannot pass
+    # on `scanline` alone.
+    sheet = (HERE / "DSL-CHEAT-SHEET.md").read_text(encoding="utf-8")
+    sheet_names = ([e["name"] for e in reg["effects"]]
+                   + [b["name"] for b in reg["blends"]]
+                   + list(reg["palettes"]) + list(reg["detectors"])
+                   + [k["name"] for k in reg.get("keywords", [])
+                      if k["name"].isalpha()])
+    sheet_missing = [n for n in sheet_names
+                     if not _re.search(rf"\b{_re.escape(n)}\b", sheet)]
+    check("cheat sheet: mentions every registry effect/blend/palette/detector/keyword",
+          not sheet_missing, f"missing {sheet_missing}")
 
     # stub harness first — the tiering check below calls it
     stub = ThreadingHTTPServer(("127.0.0.1", STUB_PORT), StubHarness)

@@ -1057,8 +1057,11 @@ def feedback_list(request: Request, limit: int = 50, offset: int = 0):
 @app.get("/dsl/cheat-sheet")
 def dsl_cheat_sheet():
     """the full dsl cheat sheet as markdown — what the discord bot
-    sends for /dsl with no query. the sheet is generated from the
-    same registry the bot answers from, so the two cannot drift.
+    sends for /dsl with no query. the sheet is a static,
+    hand-maintained file (DSL-CHEAT-SHEET.md in this repo), NOT
+    generated from the registry the bot answers from — the two can
+    drift, and test_builder.py guards the vocabulary coverage
+    until bacchus-nauer generates the sheet (its spec §5/§9 step 3).
     public, like the other reads — no token needed."""
     sheet = BASE_DIR / "DSL-CHEAT-SHEET.md"
     if not sheet.exists():

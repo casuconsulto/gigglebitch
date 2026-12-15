@@ -1,6 +1,6 @@
 # gigglebitch DSL — cheat sheet
 
-generated from `primitives.json` (registry v2, cross-checked against the gigglebitch engine). one line = one layer, max 20 layers.
+hand-maintained against `primitives.json` (registry v2, cross-checked against the gigglebitch engine) — a static file, not generated; vocabulary coverage is guarded by a test in the api repo until bacchus-nauer generates this sheet. one line = one layer, max 20 layers.
 
 ## syntax
 
@@ -469,7 +469,7 @@ other fade-like controls, secondary to the blend:
 - `/dsl query:<name>` — help on one effect, blend, palette, detector or keyword, e.g. `/dsl query:scanline`, `/dsl query:overlay`, `/dsl query:wet_socks`, `/dsl query:layer`, `/dsl query:blend`, `/dsl query:fade`, `/dsl query:mode`
 - in a `/preset build` thread, send `help <name>` — e.g. `help scanline` — and the bot answers with that filter's help instead of spending a turn on it.
 
-the bot reads the same registry this sheet was generated from (`GET /builder/primitives`), so the bot's answers and this sheet cannot drift apart.
+the bot reads the registry (`GET /builder/primitives`); this sheet is hand-maintained against the same registry, so the two can drift — a coverage test in the api repo checks that every effect, blend, palette, detector, and keyword in the registry is mentioned here, until bacchus-nauer generates the sheet.
 
 ## custom palettes
 

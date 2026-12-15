@@ -38,8 +38,10 @@ product surface; the engine is a library it wraps.
   harness model negotiation, registry prompt
 - `cli.py` — the gigglebitch cli, a thin client over the api
   (`python cli.py run`, never renders locally)
-- `DSL-CHEAT-SHEET.md` — the full dsl reference, generated from
-  the engine registry; served live at `GET /dsl/cheat-sheet`
+- `DSL-CHEAT-SHEET.md` — the full dsl reference, a static
+  hand-maintained file kept in step with the engine registry
+  (coverage-guarded by `test_builder.py`, not generated — that
+  arrives with bacchus-nauer); served live at `GET /dsl/cheat-sheet`
 - `specs/harness-accounting-design.md` — a design doc for the
   343-harness ledger (per-model + per-caller accounting), written
   dec 5, 2026. design only — no code in this repo implements it,
@@ -749,7 +751,8 @@ the rust core and sidecar, and the engine specs
 (`specs/rust-engine-core-design.md`,
 `specs/param-range-audit.md`, and the rest). the engine is the
 source of truth for effects/blends/palettes/dsl parsing; this
-repo's cheat sheet is generated from its registry.
+repo's cheat sheet is hand-maintained against its registry
+(static file, coverage-guarded by test, not generated).
 
 ## feedback
 
