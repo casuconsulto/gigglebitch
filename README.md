@@ -455,12 +455,12 @@ softblur 12
 
 ### percentages and ranges
 
-13 params accept `%` values — `channel_shift amount`,
+15 params accept `%` values — `channel_shift amount`,
 `ghost_ascii dim`, `ghost_ascii glyph_opacity`, `feedback decay`,
 `sine_warp amp`, `moire amp`, `voronoi_shatter max_shift`,
 `automata thresh`, `automata density`, `chroma_drift drift`,
-`edges threshold`, `ascii`/`ghost_ascii jitter`, and blend
-opacity. values are range-checked after conversion (`decay
+`edges threshold`, `ascii`/`ghost_ascii jitter`, `lcd offset`,
+`noise amount`, and blend opacity. values are range-checked after conversion (`decay
 150%` is 1.5, outside 0–1, so 400; plain floats are checked
 against the same table — the dec 5 range audit). `%` is rejected
 on int, enum, bool, pixel, frequency, and angle params, and
