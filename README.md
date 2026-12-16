@@ -726,7 +726,13 @@ the harness tunnel (`harness-tunnel.service`) runs on the same
 box: an ssh tunnel from the ec2 box to cloudzy, so the builder
 reaches the harness at `http://127.0.0.1:18085`. the harness
 itself lives on cloudzy, localhost-only there, no auth token
-set yet.
+set yet. the tunnel dials ssh on port 22: cloudzy sshd moved
+off 443 on dec 9, 2026 so caddy could take 443, and the tunnel
+unit kept dialing 443 into caddy — crash-looping ~87k restarts,
+`/builder/models` empty — until the unit was corrected to
+`-p 22` on dec 15, 2026. the unit file itself lives only on
+the ec2 box (`/etc/systemd/system/harness-tunnel.service`),
+not in this repo.
 
 ## who calls this api
 
