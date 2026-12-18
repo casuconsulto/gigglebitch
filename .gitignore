@@ -7,3 +7,4 @@ data-local/
 data/library/
 data/builder/
 data/presets-user/index.json
+rust/**/target/
