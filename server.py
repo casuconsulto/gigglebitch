@@ -54,10 +54,12 @@ import hashlib
 import inspect
 import io
 import json
+import logging
 import os
 import re
 import secrets
 import threading
+import time
 from datetime import datetime, timezone
 from pathlib import Path
 
@@ -113,6 +115,19 @@ from builder import (
 )
 
 BASE_DIR = Path(__file__).resolve().parent
+
+# builder turn logging shares builder.py's logger (handler + "builder:"
+# prefix set up there) so the api-side lines — request in, preview
+# render, total duration — interleave with the per-model lines in the
+# journal as one story. exception-safe: logging never breaks a turn.
+_builder_log = logging.getLogger("gigglebitch.builder")
+
+
+def _blog(msg: str, *args) -> None:
+    try:
+        _builder_log.info(msg, *args)
+    except Exception:
+        pass
 # dead code, kept for reference: the shipped .glitch files used to
 # live in data/presets/ here; they now ship in the installed engine
 # package (gigglebitch/shipped_presets/) and store.seed_globals reads
@@ -1771,6 +1786,9 @@ def _check_preview_source(session: dict) -> None:
 
 @app.post("/builder/sessions/{session_id}/turn")
 async def builder_turn(session_id: str, body: BuilderTurnRequest, request: Request):
+    request_started = time.monotonic()
+    _blog("turn request session=%s msg_chars=%d",
+          session_id, len(body.message or ""))
     user_id = validate_snowflake(body.user_id, "user_id")
     session = _builder_get(session_id)
     if session is None:
@@ -1819,11 +1837,18 @@ async def builder_turn(session_id: str, body: BuilderTurnRequest, request: Reque
             _builder_run_turn, session, body.message, validate_for_owner,
             registry_text=registry_text)
     except ValueError as e:
+        _blog("turn response session=%s status=400 dur=%.2fs error=%s",
+              session_id, time.monotonic() - request_started, e)
         return JSONResponse(status_code=400, content={"detail": str(e), "errors": [str(e)],
                                                       "session": session})
+    preview_started = time.monotonic()
     try:
         await asyncio.to_thread(_render_builder_preview, updated)
+        _blog("preview render ok session=%s dur=%.2fs",
+              session_id, time.monotonic() - preview_started)
     except ValueError as e:
+        _blog("preview render FAILED session=%s dur=%.2fs error=%s",
+              session_id, time.monotonic() - preview_started, e)
         # a preview-source problem surfaced at render time (defence in
         # depth for the pre-check above): the turn already landed, so
         # keep the dsl, but say plainly why there is no preview.
@@ -1832,9 +1857,14 @@ async def builder_turn(session_id: str, body: BuilderTurnRequest, request: Reque
                                      "session": updated, "model": model, "dsl": updated["dsl"],
                                      "tools_used": tools_used})
     except Exception as e:
+        _blog("preview render FAILED session=%s dur=%.2fs error=%s: %s",
+              session_id, time.monotonic() - preview_started,
+              type(e).__name__, e)
         return JSONResponse(status_code=500,
                             content={"detail": "preview render failed", "errors": [str(e)],
                                      "session": updated, "model": model, "dsl": updated["dsl"]})
+    _blog("turn response session=%s status=200 model=%s dur=%.2fs",
+          session_id, model, time.monotonic() - request_started)
     return {"session": updated, "model": model, "dsl": updated["dsl"],
             "turns": updated["turns"], "max_turns": MAX_TURNS,
             "tools_used": tools_used,

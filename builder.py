@@ -51,8 +51,10 @@ turn falls back to the plain flow with no behaviour change.
 import hashlib
 import io
 import json
+import logging
 import re
 import secrets
+import sys
 import threading
 import time
 from datetime import datetime, timezone
@@ -64,6 +66,31 @@ from store import BUILDER_DIR as _DATA_BUILDER_DIR
 from store import DATA_DIR
 
 BASE_DIR = Path(__file__).resolve().parent
+
+# builder logging (oz, dec 19 2026): there was supposed to be logging
+# for the builders for exactly the night the harness wedged and every
+# turn hung invisibly — no log lines existed, so nothing named the
+# stuck dependency. every turn now logs start/end, each model attempt
+# with duration and outcome, harness model negotiation, repair and
+# validation outcomes. lines go to stderr (the journal under systemd)
+# with a "builder:" prefix so `journalctl -u gigglebitch-api | grep
+# builder:` reads as one story. no prompts, no message bodies, no
+# secrets — lengths and ids only. logging must never break a turn:
+# _blog swallows its own failures.
+log = logging.getLogger("gigglebitch.builder")
+if not log.handlers:
+    _handler = logging.StreamHandler(sys.stderr)
+    _handler.setFormatter(logging.Formatter("builder: %(message)s"))
+    log.addHandler(_handler)
+    log.setLevel(logging.INFO)
+    log.propagate = False
+
+
+def _blog(msg: str, *args) -> None:
+    try:
+        log.info(msg, *args)
+    except Exception:
+        pass
 
 
 def _registry_path() -> Path:
@@ -337,12 +364,18 @@ def harness_url() -> str:
 
 def _fetch_models(url: str | None = None) -> list[dict]:
     base = (url or harness_url()).rstrip("/")
+    started = time.monotonic()
     try:
         with httpx.Client(timeout=30, trust_env=False) as client:
             r = client.get(f"{base}/v1/models")
             r.raise_for_status()
-            return r.json().get("data", [])
-    except Exception:
+            models = r.json().get("data", [])
+        _blog("harness models fetch ok url=%s count=%d dur=%.2fs",
+              base, len(models), time.monotonic() - started)
+        return models
+    except Exception as e:
+        _blog("harness models fetch FAILED url=%s dur=%.2fs error=%s: %s",
+              base, time.monotonic() - started, type(e).__name__, e)
         return []
 
 
@@ -399,15 +432,28 @@ def harness_chat_message(model: str, messages: list[dict], url: str | None = Non
     }
     if tools:
         body["tools"] = tools
-    with httpx.Client(timeout=HARNESS_TIMEOUT_S, trust_env=False) as client:
-        r = client.post(f"{base}/v1/chat/completions", json=body)
-        r.raise_for_status()
-        data = r.json()
+    started = time.monotonic()
+    try:
+        with httpx.Client(timeout=HARNESS_TIMEOUT_S, trust_env=False) as client:
+            r = client.post(f"{base}/v1/chat/completions", json=body)
+            r.raise_for_status()
+            data = r.json()
+    except Exception as e:
+        _blog("harness chat FAILED model=%s tools=%s dur=%.2fs error=%s: %s",
+              model, bool(tools), time.monotonic() - started,
+              type(e).__name__, e)
+        raise
     choices = data.get("choices") or []
     if not choices:
+        _blog("harness chat no-choices model=%s tools=%s dur=%.2fs",
+              model, bool(tools), time.monotonic() - started)
         raise ValueError("harness returned no choices")
     message = choices[0].get("message", {}) or {}
-    return message.get("content", "") or "", message.get("tool_calls") or []
+    content = message.get("content", "") or ""
+    calls = message.get("tool_calls") or []
+    _blog("harness chat ok model=%s tools=%s dur=%.2fs reply_chars=%d tool_calls=%d",
+          model, bool(tools), time.monotonic() - started, len(content), len(calls))
+    return content, calls
 
 
 def harness_chat(model: str, messages: list[dict], url: str | None = None,
@@ -599,6 +645,8 @@ def _tool_loop(model: str, messages: list[dict], validate, tools_used: list) -> 
                 result = f"tool {fn.get('name', '?')}: arguments were not valid JSON."
             else:
                 result = execute_tool(fn.get("name", ""), args, validate)
+            _blog("tool call model=%s tool=%s result_chars=%d",
+                  model, fn.get("name", "?"), len(result))
             tools_used.append(fn.get("name", ""))
             msgs.append({"role": "tool", "tool_call_id": call_id, "content": result})
     # rounds exhausted with no plain reply yet: one final plain call so
@@ -656,27 +704,49 @@ def run_turn(session: dict, user_message: str, validate, registry_text: str | No
     # calls). the first few $0 models are the ones that work; the
     # cheapest paid models are a last resort, not a queue.
     models = list(models)[:5]
+    turn_started = time.monotonic()
+    _blog("turn start session=%s turn=%d msg_chars=%d candidates=%s",
+          session.get("id"), session.get("turns", 0) + 1, len(message),
+          ",".join(models) or "(none)")
     if not models:
+        _blog("turn end session=%s outcome=no-models dur=%.2fs",
+              session.get("id"), time.monotonic() - turn_started)
         raise ValueError("no model is available from the harness right now — try again in a bit")
 
     messages = build_turn_messages(session, message, reg_text)
     last_error = ""
     tools_ok = True
-    for model in models:
+    for attempt, model in enumerate(models, 1):
+        attempt_started = time.monotonic()
+        _blog("attempt start session=%s attempt=%d/%d model=%s tools_ok=%s",
+              session.get("id"), attempt, len(models), model, tools_ok)
         try:
             reply, tools_used, tools_ok = _model_dsl_reply(model, messages, validate, tools_ok)
         except Exception as e:
             last_error = f"{model}: {e}"
+            _blog("attempt end session=%s attempt=%d model=%s outcome=call-failed "
+                  "dur=%.2fs error=%s: %s",
+                  session.get("id"), attempt, model,
+                  time.monotonic() - attempt_started, type(e).__name__, e)
             continue  # model down / 502 — fall through to the next $0 model
         dsl_text = extract_dsl(reply)
         if not dsl_text.strip():
             last_error = f"{model}: no dsl in reply"
+            _blog("attempt end session=%s attempt=%d model=%s outcome=no-dsl "
+                  "dur=%.2fs reply_chars=%d",
+                  session.get("id"), attempt, model,
+                  time.monotonic() - attempt_started, len(reply))
             continue
         try:
             validate(dsl_text, 343)
+            _blog("validation ok session=%s model=%s dsl_lines=%d",
+                  session.get("id"), model, len(dsl_text.splitlines()))
         except ValueError as e:
             # one repair attempt with the same model, showing it the error
             last_error = f"{model}: invalid dsl: {e}"
+            _blog("validation FAILED session=%s model=%s error=%s — repair attempt",
+                  session.get("id"), model, e)
+            repair_started = time.monotonic()
             try:
                 repair = messages + [
                     {"role": "assistant", "content": reply},
@@ -689,8 +759,17 @@ def run_turn(session: dict, user_message: str, validate, registry_text: str | No
                 reply2 = harness_chat(model, repair)
                 dsl_text = extract_dsl(reply2)
                 validate(dsl_text, 343)
+                _blog("repair ok session=%s model=%s dur=%.2fs dsl_lines=%d",
+                      session.get("id"), model,
+                      time.monotonic() - repair_started,
+                      len(dsl_text.splitlines()))
             except Exception as e2:
                 last_error = f"{model}: repair failed: {e2}"
+                _blog("attempt end session=%s attempt=%d model=%s "
+                      "outcome=repair-failed dur=%.2fs error=%s: %s",
+                      session.get("id"), attempt, model,
+                      time.monotonic() - attempt_started,
+                      type(e2).__name__, e2)
                 continue
         # valid dsl — record the turn and keep it
         session["dsl"] = dsl_text
@@ -701,5 +780,14 @@ def run_turn(session: dict, user_message: str, validate, registry_text: str | No
         session["turns"] = session.get("turns", 0) + 1
         session["updated_at"] = now_iso()
         _update_session(session)
+        _blog("turn end session=%s outcome=ok model=%s attempts=%d "
+              "tools_used=%s dur=%.2fs",
+              session.get("id"), model, attempt,
+              ",".join(tools_used) or "(none)",
+              time.monotonic() - turn_started)
         return session, model, tools_used
+    _blog("turn end session=%s outcome=all-models-failed attempts=%d "
+          "dur=%.2fs last_error=%s",
+          session.get("id"), len(models),
+          time.monotonic() - turn_started, last_error)
     raise ValueError(f"no model produced a valid dsl — last error: {last_error}")
