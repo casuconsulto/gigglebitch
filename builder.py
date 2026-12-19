@@ -379,6 +379,21 @@ def _fetch_models(url: str | None = None) -> list[dict]:
         return []
 
 
+def _allow_local_models() -> bool:
+    # oz, dec 19 2026: local ollama models are off for builder turns
+    # "for now" — too weak/slow for the builder prompt, they ate the
+    # first 3 candidate slots and minutes per turn. cloud models
+    # only until he says otherwise; BUILDER_ALLOW_LOCAL_MODELS=1
+    # re-enables without a code change.
+    import os
+    return os.environ.get("BUILDER_ALLOW_LOCAL_MODELS", "") == "1"
+
+
+def _is_local_model(m: dict) -> bool:
+    return (m.get("owned_by") == "local-ollama"
+            or m.get("protocol") == "ollama")
+
+
 def pick_free_models(url: str | None = None) -> list[str]:
     """negotiate /v1/models, return $0 in + $0 out model ids in harness order."""
     global _model_cache
@@ -387,6 +402,8 @@ def pick_free_models(url: str | None = None) -> list[str]:
         return list(_model_cache["models"])
     out = []
     for m in _fetch_models(url):
+        if _is_local_model(m) and not _allow_local_models():
+            continue
         pricing = m.get("pricing") or {}
         inp = pricing.get("input_per_1m_usd")
         outp = pricing.get("output_per_1m_usd")
@@ -405,6 +422,8 @@ def pick_models_by_cost(url: str | None = None) -> list[str]:
     free = pick_free_models(url)
     paid = []
     for m in _fetch_models(url):
+        if _is_local_model(m) and not _allow_local_models():
+            continue
         pricing = m.get("pricing") or {}
         inp = pricing.get("input_per_1m_usd")
         outp = pricing.get("output_per_1m_usd")
