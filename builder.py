@@ -357,6 +357,12 @@ def execute_tool(name: str, args: dict | None, validate) -> str:
 
 # ---------- harness ----------
 
+def harness_headers() -> dict:
+    import os
+    tok = os.environ.get("HARNESS_API_TOKEN", "").strip()
+    return {"Authorization": f"Bearer {tok}"} if tok else {}
+
+
 def harness_url() -> str:
     import os
     return os.environ.get("HARNESS_URL", "http://127.0.0.1:18085").rstrip("/")
@@ -367,7 +373,7 @@ def _fetch_models(url: str | None = None) -> list[dict]:
     started = time.monotonic()
     try:
         with httpx.Client(timeout=30, trust_env=False) as client:
-            r = client.get(f"{base}/v1/models")
+            r = client.get(f"{base}/v1/models", headers=harness_headers())
             r.raise_for_status()
             models = r.json().get("data", [])
         _blog("harness models fetch ok url=%s count=%d dur=%.2fs",
@@ -454,7 +460,7 @@ def harness_chat_message(model: str, messages: list[dict], url: str | None = Non
     started = time.monotonic()
     try:
         with httpx.Client(timeout=HARNESS_TIMEOUT_S, trust_env=False) as client:
-            r = client.post(f"{base}/v1/chat/completions", json=body)
+            r = client.post(f"{base}/v1/chat/completions", json=body, headers=harness_headers())
             r.raise_for_status()
             data = r.json()
     except Exception as e:
