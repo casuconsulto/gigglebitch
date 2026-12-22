@@ -160,10 +160,6 @@ _lib_lock = threading.Lock()
 
 app = FastAPI(title="gigglebitch api", version="0.4.0")
 
-# bacalima relay: mu posts in #bacalima, token stays on this box
-# (channel-locked, service-token auth; see bacalima_relay.py)
-from bacalima_relay import router as _bacalima_router
-app.include_router(_bacalima_router)
 app.add_middleware(
     CORSMiddleware,
     allow_origins=["*"],  # the web frontend calls this from the browser
