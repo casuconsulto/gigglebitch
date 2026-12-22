@@ -10,5 +10,5 @@ numpy==2.2.2
 discord.py==2.5.2
 httpx==0.28.1
 click==8.1.8
-gigglebitch @ git+https://github.com/ozmos343/gigglebitch-core.git@main
+gigglebitch @ git+https://github.com/casuconsulto/gigglebitch-core.git@main
 webauthn==3.0.1

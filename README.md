@@ -912,9 +912,7 @@ right people:
 - `requirements.txt` still pins `discord.py==2.5.2` although the
   bot is a separate repo; the pin and its stale header comment
   (about tagging gigglebitch-core v0.1.0 — the core repo has no
-  tags, and the engine pin is `@main`) should go away. the engine
-  pin's url also still names the pre-move org (`ozmos343`); the
-  repos now live under `casuconsulto`
+  tags, and the engine pin is `@main`) should go away
 - the harness accounting design in `specs/` is design only —
   no code in this repo implements it
 
