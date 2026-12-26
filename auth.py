@@ -31,10 +31,25 @@ import secrets
 import urllib.parse
 from datetime import datetime, timedelta, timezone
 
-import httpx
-import webauthn
-from webauthn.helpers import base64url_to_bytes
-from webauthn.helpers.structs import PublicKeyCredentialDescriptor
+# one-box wave4 thinning: httpx (+4mb) and webauthn/cryptography
+# (+12mb) load on first oauth/passkey use, not at api import. the
+# resident process serves health/presets/render without them.
+def _httpx():
+    import httpx
+    return httpx
+
+def _webauthn():
+    import webauthn
+    return webauthn
+
+def _descriptor(credential_id_b64url):
+    from webauthn.helpers.structs import PublicKeyCredentialDescriptor
+    return PublicKeyCredentialDescriptor(id=base64url_to_bytes(credential_id_b64url))
+
+def base64url_to_bytes(data):
+    if isinstance(data, str):
+        data = data.encode("ascii")
+    return base64.urlsafe_b64decode(data + b"=" * (-len(data) % 4))
 
 import store as _store
 import mailer as mailer_mod
@@ -279,7 +294,7 @@ def passkey_register_begin(handle: str, current_account: dict | None) -> dict:
         account_id = current_account["id"]
         user_name = current_account["handle"]
         exclude = [
-            PublicKeyCredentialDescriptor(id=base64url_to_bytes(pk["credential_id"]))
+            _descriptor(pk["credential_id"])
             for pk in _store.list_passkey_rows(account_id)
         ]
     else:
@@ -288,12 +303,12 @@ def passkey_register_begin(handle: str, current_account: dict | None) -> dict:
         account_id = _store.new_account_id()
         user_name = handle
         exclude = []
-    options = webauthn.generate_registration_options(
+    options = _webauthn().generate_registration_options(
         rp_id=rp_id(), rp_name=rp_name(), user_name=user_name,
         user_id=account_id.encode("utf-8"), user_display_name=handle,
         exclude_credentials=exclude or None,
     )
-    options_json = json.loads(webauthn.options_to_json(options))
+    options_json = json.loads(_webauthn().options_to_json(options))
     challenge = options_json["challenge"]
     _store.save_challenge(
         challenge, "register",
@@ -318,7 +333,7 @@ def passkey_register_finish(credential: dict) -> tuple[dict, str]:
         raise AuthError("registration challenge expired — start again", 400)
     data = json.loads(row["data"])
     try:
-        verified = webauthn.verify_registration_response(
+        verified = _webauthn().verify_registration_response(
             credential=credential,
             expected_challenge=base64url_to_bytes(challenge),
             expected_rp_id=rp_id(),
@@ -360,14 +375,14 @@ def passkey_login_begin(handle: str) -> dict:
     rows = _store.list_passkey_rows(account["id"])
     if not rows:
         raise AuthError("this account has no passkeys — sign in another way", 400)
-    options = webauthn.generate_authentication_options(
+    options = _webauthn().generate_authentication_options(
         rp_id=rp_id(),
         allow_credentials=[
-            PublicKeyCredentialDescriptor(id=base64url_to_bytes(pk["credential_id"]))
+            _descriptor(pk["credential_id"])
             for pk in rows
         ],
     )
-    options_json = json.loads(webauthn.options_to_json(options))
+    options_json = json.loads(_webauthn().options_to_json(options))
     _store.save_challenge(
         options_json["challenge"], "login", account["id"], handle,
         _challenge_expiry(), json.dumps({"options": options_json}),
@@ -397,7 +412,7 @@ def passkey_login_finish(credential: dict) -> tuple[dict, str]:
     if stored is None or stored["account_id"] != account["id"]:
         raise AuthError("unknown passkey for this account", 400)
     try:
-        verified = webauthn.verify_authentication_response(
+        verified = _webauthn().verify_authentication_response(
             credential=credential,
             expected_challenge=base64url_to_bytes(challenge),
             expected_rp_id=rp_id(),
@@ -575,7 +590,7 @@ def _exchange_code(provider: str, code: str) -> dict:
     client_id, client_secret = os.environ[id_var], os.environ[secret_var]
     redirect = callback_url(provider)
     try:
-        with httpx.Client(timeout=15) as c:
+        with _httpx().Client(timeout=15) as c:
             if provider == "discord":
                 token_resp = c.post(
                     "https://discord.com/api/oauth2/token",

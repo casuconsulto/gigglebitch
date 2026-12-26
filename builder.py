@@ -60,7 +60,10 @@ import time
 from datetime import datetime, timezone
 from pathlib import Path
 
-import httpx
+# one-box wave4 thinning: httpx loads on first builder/harness use.
+def _httpx():
+    import httpx
+    return httpx
 
 from store import BUILDER_DIR as _DATA_BUILDER_DIR
 from store import DATA_DIR
@@ -372,7 +375,7 @@ def _fetch_models(url: str | None = None) -> list[dict]:
     base = (url or harness_url()).rstrip("/")
     started = time.monotonic()
     try:
-        with httpx.Client(timeout=30, trust_env=False) as client:
+        with _httpx().Client(timeout=30, trust_env=False) as client:
             r = client.get(f"{base}/v1/models", headers=harness_headers())
             r.raise_for_status()
             models = r.json().get("data", [])
@@ -459,7 +462,7 @@ def harness_chat_message(model: str, messages: list[dict], url: str | None = Non
         body["tools"] = tools
     started = time.monotonic()
     try:
-        with httpx.Client(timeout=HARNESS_TIMEOUT_S, trust_env=False) as client:
+        with _httpx().Client(timeout=HARNESS_TIMEOUT_S, trust_env=False) as client:
             r = client.post(f"{base}/v1/chat/completions", json=body, headers=harness_headers())
             r.raise_for_status()
             data = r.json()
@@ -652,7 +655,7 @@ def _tool_loop(model: str, messages: list[dict], validate, tools_used: list) -> 
     for _ in range(MAX_TOOL_ROUNDS):
         try:
             content, calls = harness_chat_message(model, msgs, tools=BUILDER_TOOLS)
-        except httpx.HTTPStatusError as e:
+        except _httpx().HTTPStatusError as e:
             if e.response is not None and e.response.status_code == 400:
                 raise _ToolsRejected(str(e)) from e
             raise

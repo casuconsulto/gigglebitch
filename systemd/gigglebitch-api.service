@@ -17,6 +17,7 @@ Type=simple
 User=ubuntu
 WorkingDirectory=%h/gigglebitch-api
 Environment=PYTHONHASHSEED=0
+Environment=MALLOC_ARENA_MAX=2
 Environment=PYTHONPATH=%h/gigglebitch-api
 Environment=GIGGLE_API_HOST=127.0.0.1
 Environment=GIGGLE_API_PORT=8000
@@ -24,6 +25,11 @@ Environment=GIGGLE_API_PORT=8000
 EnvironmentFile=-%h/gigglebitch-api/.env
 ExecStart=%h/gigglebitch-api/.venv/bin/uvicorn server:app --host ${GIGGLE_API_HOST} --port ${GIGGLE_API_PORT}
 Restart=always
+# one-box wave4 cap48: MemoryHigh is the ledger cap (soft reclaim);
+# MemoryMax is the hard wall at observed peak (~51mb cgroup after
+# lazy httpx/webauthn + malloc_trim thinning; foot 190->50).
+MemoryHigh=48M
+MemoryMax=96M
 RestartSec=5
 
 [Install]

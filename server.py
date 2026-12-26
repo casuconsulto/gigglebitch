@@ -89,7 +89,6 @@ from gigglebitch.core import EFFECTS as _EFFECTS
 from gigglebitch.dsl import (DslValidationError, compile_dsl, count_layers,
                              parse_document, parse_layers,
                              serialize_document, serialize_layers)
-from gigglebitch.presets import PRESETS
 
 import store as _store
 from store import DATA_DIR, LIBRARY_DIR, StoreError, init_store
@@ -141,6 +140,18 @@ LIB_DIR = LIBRARY_DIR  # new library png root, for _builder_preview_image etc.
 # create the sqlite db, seed the shipped globals, migrate any legacy
 # files found in <code>/data/ or $GIGGLE_DATA_DIR/legacy/.
 STORE_REPORT = init_store()
+
+def _malloc_trim() -> None:
+    """return freed import/render arenas to the os (one-box wave4:
+    gc+trim measured -13mb rss after import on ec2). best-effort."""
+    try:
+        import ctypes, gc
+        gc.collect()
+        ctypes.CDLL("libc.so.6").malloc_trim(0)
+    except Exception:
+        pass
+
+_malloc_trim()
 
 MAX_IMAGE_BYTES = 10 * 1024 * 1024
 MAX_DIMENSION = 4096
