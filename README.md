@@ -311,3 +311,12 @@ the full list, plus known gaps, is in
 
 WTFPL v2. see `LICENSE`. do what the fuck you want; the glitch
 is yours now.
+
+## glossary
+
+| term | meaning |
+|---|---|
+| casuconsulto | the org that owns these projects (and its domain) |
+| registry | the list of projects and their deploy manifests |
+| preview | the pre-production deployment used to check changes |
+| oz | the maintainer |
