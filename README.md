@@ -133,7 +133,7 @@ example is a mannequin; the real one has a pulse and secrets.
 | `GIGGLE_API_HOST` | bind host for `run_api.sh` (default `127.0.0.1`) |
 | `GIGGLE_API_PORT` | bind port for `run_api.sh` (default `8000`) |
 | `GIGGLE_API_TOKEN` | if set, mutating calls need `Authorization: Bearer <token>` (see [auth](#auth)). leave empty for local dev |
-| `GIGGLE_DATA_DIR` | live data dir (sqlite + blobs + builder files). on the ec2 box this is `/home/ubuntu/gigglebitch-data`; locally it defaults to `data-local/` under the project. never point it at the code tree's `data/` — that is the deploy tree |
+| `GIGGLE_DATA_DIR` | live data dir (sqlite + blobs + builder files). on the ec2 box this is the service data dir outside the code tree; locally it defaults to `data-local/` under the project. never point it at the code tree's `data/` — that is the deploy tree |
 | `GIGGLE_OWNERS` | comma-separated discord user ids allowed to add to / delete from the global library. oz only, for now — the long-term idea is a role-based gate, which replaces this list. oz's discord user id must be set here on the box; it is not hardcoded anywhere. empty means nobody can add globally |
 | `GIGGLE_RUST_CORE` | `1` enables the in-process rust core (see [the engine underneath](docs/reference.md#the-engine-underneath)) |
 | `GIGGLE_RENDERER_URL` | url of the standalone rust renderer sidecar, e.g. `http://127.0.0.1:18081`. unset means no sidecar |
